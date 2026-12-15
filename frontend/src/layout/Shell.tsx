@@ -1,4 +1,4 @@
-import { CircleHelp, FileScan, History, LayoutDashboard, Settings, Upload } from "lucide-react";
+import { BookOpen, CircleHelp, FileScan, History, LayoutDashboard, Settings, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { apiKey, getHealth, setApiKey } from "../api";
@@ -9,6 +9,7 @@ const links = [
   { to: "/upload", label: "Upload Invoices", icon: Upload, end: false },
   { to: "/history", label: "Extraction History", icon: History, end: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
+  { to: "/how-to", label: "How to", icon: BookOpen, end: false },
   { to: "/help", label: "Help", icon: CircleHelp, end: false },
 ];
 

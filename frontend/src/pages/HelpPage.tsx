@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getHealth } from "../api";
 
 interface DeskInfo {
@@ -62,7 +63,8 @@ export function HelpPage() {
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">Support</p>
       <h1 className="mt-1 font-serif text-4xl">Help</h1>
       <p className="mt-2 max-w-2xl text-sm text-stone-600">
-        This computer is running the installed copy below. Check GitHub when an update does not appear on its own.
+        This computer is running the installed copy below. Check for a newer version when one does not appear on its own.
+        New to the desk? Open <Link to="/how-to" className="font-semibold text-pine">How to</Link>.
       </p>
 
       <section className="mt-6 max-w-3xl rounded-2xl border border-line bg-card p-5">

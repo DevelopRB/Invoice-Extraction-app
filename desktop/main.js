@@ -8,6 +8,7 @@ const { createLogger } = require("./logger");
 
 const repoRoot = path.resolve(__dirname, "..");
 let backend = null;
+let mainWindow = null;
 let quitting = false;
 let log = null;
 let manualCheck = null;
@@ -195,11 +196,24 @@ function checkForUpdates() {
   });
 }
 
+function openHowTo() {
+  if (!mainWindow) return;
+  const current = mainWindow.webContents.getURL();
+  if (!current) return;
+  mainWindow.loadURL(new URL("/how-to", current).toString());
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+}
+
 function installMenu() {
   const menu = Menu.buildFromTemplate([
     {
       label: "File",
       submenu: [{ role: "quit" }],
+    },
+    {
+      label: "How to",
+      submenu: [{ label: "How to use this app", click: () => openHowTo() }],
     },
     {
       label: "Help",
@@ -272,6 +286,10 @@ async function openDesk() {
   });
   window.webContents.on("did-fail-load", (_event, code, description, failedUrl) => {
     log.error(`Page failed to load (${code}) ${failedUrl}: ${description}`);
+  });
+  mainWindow = window;
+  window.on("closed", () => {
+    mainWindow = null;
   });
   await window.loadURL(url);
   if (app.isPackaged) {
