@@ -1,0 +1,57 @@
+{
+  "name": "invoice-data-extractor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Invoice Data Extractor for the operations desk",
+  "author": "DevelopRB",
+  "main": "main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DevelopRB/Invoice-Extraction-app.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.developrb.invoice-extractor",
+    "productName": "Invoice Data Extractor",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/invoice-backend",
+        "to": "backend"
+      }
+    ],
+    "win": {
+      "target": ["nsis"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Invoice Data Extractor"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "DevelopRB",
+        "repo": "Invoice-Extraction-app"
+      }
+    ]
+  }
+}

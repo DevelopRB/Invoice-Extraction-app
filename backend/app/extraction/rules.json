@@ -1,0 +1,165 @@
+{
+  "order_total_labels": [
+    "order total",
+    "grand total",
+    "invoice total",
+    "amount due",
+    "total due",
+    "balance due",
+    "total amount",
+    "amount payable"
+  ],
+  "shipping_labels": [
+    "delivery total",
+    "shipping total",
+    "shipping price",
+    "shipping cost",
+    "shipping fee",
+    "postage",
+    "delivery charge",
+    "delivery fee",
+    "delivery cost",
+    "shipping"
+  ],
+  "discount_labels": [
+    "shop discount",
+    "order discount",
+    "discount",
+    "coupon"
+  ],
+  "subtotal_labels": [
+    "subtotal",
+    "sub-total",
+    "sub total"
+  ],
+  "item_total_labels": [
+    "item total",
+    "items total",
+    "merchandise total"
+  ],
+  "ship_date_labels": [
+    "scheduled to dispatch by",
+    "scheduled dispatch",
+    "dispatch date",
+    "dispatch by",
+    "ship date",
+    "shipped on",
+    "shipping date"
+  ],
+  "purchase_date_labels": [
+    "purchase date",
+    "order date",
+    "invoice date",
+    "placed on",
+    "date of purchase",
+    "date of order",
+    "ordered on",
+    "sale date"
+  ],
+  "delivery_date_labels": [
+    "delivery date",
+    "estimated delivery date",
+    "estimated delivery",
+    "delivered on",
+    "expected delivery"
+  ],
+  "website_labels": [
+    "website name",
+    "website",
+    "shop name",
+    "store name",
+    "sold by",
+    "seller",
+    "order from",
+    "purchased from",
+    "shop",
+    "store"
+  ],
+  "order_number_labels": [
+    "order number",
+    "order no",
+    "order #",
+    "invoice number",
+    "invoice no",
+    "invoice #"
+  ],
+  "sku_labels": [
+    "item code",
+    "product code",
+    "seller sku",
+    "sku"
+  ],
+  "address_labels": [
+    "delivery to",
+    "ship to",
+    "deliver to",
+    "delivery address",
+    "shipping address",
+    "bill to",
+    "billed to",
+    "sold to",
+    "customer",
+    "buyer"
+  ],
+  "currency_labels": [
+    "purchase currency",
+    "currency"
+  ],
+  "order_qty_labels": [
+    "order qty",
+    "order quantity",
+    "total quantity",
+    "total qty"
+  ],
+  "item_id_labels": [
+    "order item id",
+    "transaction id",
+    "line id",
+    "item id"
+  ],
+  "price_labels": [
+    "unit price",
+    "item price",
+    "price each",
+    "price"
+  ],
+  "qty_labels": [
+    "quantity",
+    "qty"
+  ],
+  "isbn_labels": [
+    "isbn no",
+    "isbn-13",
+    "isbn-10",
+    "isbn"
+  ],
+  "header_stoplist": [
+    "invoice",
+    "receipt",
+    "tax",
+    "vat",
+    "original",
+    "copy",
+    "page",
+    "order",
+    "paid",
+    "unpaid",
+    "draft",
+    "date",
+    "from",
+    "bill",
+    "billing",
+    "quote",
+    "statement",
+    "packing",
+    "slip",
+    "thanks",
+    "thank",
+    "hello",
+    "ebay",
+    "amazon",
+    "etsy"
+  ],
+  "day_first": true,
+  "uncertain_below": 0.75
+}
