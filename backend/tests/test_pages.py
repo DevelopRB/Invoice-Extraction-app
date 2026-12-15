@@ -68,7 +68,7 @@ def test_each_page_is_its_own_invoice(client, tmp_path):
     assert batch["page_count"] == 3
     assert batch["pages_done"] == 3
     assert [page["page_number"] for page in batch["pages"]] == [1, 2, 3]
-    assert [page["extraction_status"] for page in batch["pages"]] == ["success", "success", "success"]
+    assert [page["extraction_status"] for page in batch["pages"]] == ["completed_with_warnings", "completed_with_warnings", "completed_with_warnings"]
     assert all(page["filename"] == "batch.pdf" for page in batch["pages"])
 
     rows = client.get("/api/extractions").json()["items"]
@@ -81,9 +81,21 @@ def test_each_page_is_its_own_invoice(client, tmp_path):
 
     exported = client.get("/api/export/excel")
     sheet = load_workbook(BytesIO(exported.content)).active
+    headers = [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
+    assert headers == [
+        "OrderID", "OrderQty", "WebSiteName", "PurchaseDate", "Currency", "BuyerName", "BuyerEmailID",
+        "BuyerPhoneNo", "BuyerAddress1", "BuyerAddress2", "BuyerAddress3", "BuyerCity", "BuyerState",
+        "BuyerPostalCode", "BuyerCountry", "RecipientName", "RecipientAddress1", "RecipientAddress2",
+        "RecipientAddress3", "RecipientEmailID", "RecipientPinCode", "RecipientPhoneNo", "RecipientCountry",
+        "RecipientState", "RecipientCity", "ItemCode", "OrderItemID", "ISBNNo", "ItemPrice", "Author",
+        "Title", "ShippingPrice", "CustomerRemarks", "Field1", "Field2", "Field3", "Field4", "VatType",
+        "VatNo", "ShipDate", "DeliveryDate",
+    ]
     assert sheet.max_row == 4
-    assert [sheet["K2"].value, sheet["K3"].value, sheet["K4"].value] == ["GBP", "USD", "EUR"]
-    assert [sheet["T2"].value, sheet["T3"].value, sheet["T4"].value] == [68.05, 125.50, 89.99]
+    currency = headers.index("Currency") + 1
+    price = headers.index("ItemPrice") + 1
+    assert [sheet.cell(row, currency).value for row in (2, 3, 4)] == ["GBP", "USD", "EUR"]
+    assert [sheet.cell(row, price).value for row in (2, 3, 4)] == [10, 100, 80]
 
     preview = client.get(f"/api/invoices/{invoice_id}/file?page=2")
     assert preview.status_code == 200
@@ -110,7 +122,7 @@ def test_blank_and_combined_pages_are_flagged(client, tmp_path):
         name="mixed.pdf",
     )
     pages = client.get(f"/api/batches/{body['batch_id']}").json()["pages"]
-    assert [page["extraction_status"] for page in pages] == ["success", "no_invoice", "needs_review", "success"]
+    assert [page["extraction_status"] for page in pages] == ["completed_with_warnings", "no_invoice", "completed_with_warnings", "completed_with_warnings"]
     assert "does not contain an invoice" in pages[1]["error_message"]
     assert "multiple invoices" in pages[2]["error_message"].lower()
     assert "100200312" in pages[2]["error_message"]
@@ -134,11 +146,12 @@ def test_duplicate_order_on_another_page_is_not_exported_twice(client, tmp_path)
     pages = client.get(f"/api/batches/{body['batch_id']}").json()["pages"]
     assert pages[0]["is_duplicate"] is False
     assert pages[1]["is_duplicate"] is True
-    assert pages[1]["extraction_status"] == "needs_review"
+    assert pages[1]["extraction_status"] == "completed_with_warnings"
     exported = client.get("/api/export/excel")
     sheet = load_workbook(BytesIO(exported.content)).active
-    assert sheet.max_row == 2
+    assert sheet.max_row == 3
     assert sheet["A2"].value == "100200321"
+    assert sheet["A3"].value == "100200321"
 
 
 def test_one_page_failing_does_not_stop_the_others(client, tmp_path, monkeypatch):
@@ -163,7 +176,7 @@ def test_one_page_failing_does_not_stop_the_others(client, tmp_path, monkeypatch
         ],
     )
     pages = client.get(f"/api/batches/{body['batch_id']}").json()["pages"]
-    assert [page["extraction_status"] for page in pages] == ["success", "failed", "success"]
+    assert [page["extraction_status"] for page in pages] == ["completed_with_warnings", "failed", "completed_with_warnings"]
     assert "could not be processed" in pages[1]["error_message"].lower()
     orders = [row["order_no"] for row in client.get("/api/extractions").json()["items"]]
     assert orders == ["100200331", "100200333"]

@@ -1,4 +1,4 @@
-"""ISBN checksum validation. A SKU is only split when the embedded number is a real ISBN."""
+"""ISBN helpers. A SKU contributes an ISBN only when it ends in 13 digits."""
 
 from __future__ import annotations
 
@@ -45,6 +45,13 @@ def normalize_isbn(value: str) -> str | None:
 
 
 def isbn_from_sku(sku: str) -> str | None:
+    """Return the 13-digit suffix after a letter prefix. Leave anything else untouched."""
     if not sku:
         return None
-    return normalize_isbn(sku)
+    compact = re.sub(r"\s+", "", sku.strip())
+    prefixed = re.fullmatch(r"[A-Za-z]+[-_]?(\d{13})", compact)
+    if prefixed:
+        return prefixed.group(1)
+    if re.fullmatch(r"\d{13}", compact):
+        return compact
+    return None

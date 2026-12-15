@@ -104,8 +104,6 @@ def apply_validation(order: ExtractedOrder) -> dict:
     order.uncertain_fields = checked["uncertain_fields"]
     if order.page is not None:
         order.page.extraction_status = checked["status"]
-        if order.page.is_duplicate and checked["status"] == "success":
-            order.page.extraction_status = "needs_review"
     return checked
 
 
@@ -132,8 +130,8 @@ def rollup_file(invoice: Invoice, *, finished: bool) -> None:
             invoice.extraction_status = "no_invoice"
         elif any(status == "failed" for status in statuses):
             invoice.extraction_status = "partial"
-        elif any(status in {"needs_review", "no_invoice"} for status in statuses):
-            invoice.extraction_status = "needs_review"
+        elif any(status in {"completed_with_warnings", "needs_review", "no_invoice"} for status in statuses):
+            invoice.extraction_status = "completed_with_warnings"
         else:
             invoice.extraction_status = "success"
     messages = [page.error_message for page in pages if page.error_message]
@@ -187,6 +185,9 @@ def save_page_outcome(session: Session, page: InvoicePage, outcome: ExtractionOu
     order.sources = dict(raw.get("sources", {}))
     for key in ORDER_KEYS:
         setattr(order, key, _assign(key, raw.get(key)))
+    order.purchase_price = as_money(raw.get("purchase_price"))
+    currency = str(raw.get("purchase_currency") or "").strip().upper()
+    order.purchase_currency = currency[:3]
 
     for raw_item in outcome.items:
         item = OrderItem(order=order, confidence={}, sources={})
@@ -194,6 +195,7 @@ def save_page_outcome(session: Session, page: InvoicePage, outcome: ExtractionOu
         item.sources = dict(raw_item.get("sources", {}))
         for key in ITEM_KEYS:
             setattr(item, key, _assign(key, raw_item.get(key)))
+        item.qty = as_int(raw_item.get("qty"))
         session.add(item)
     session.flush()
 
@@ -209,7 +211,7 @@ def save_page_outcome(session: Session, page: InvoicePage, outcome: ExtractionOu
             page.duplicate_of_id = other.page_id or other.invoice_id
             warnings = list(order.warnings or [])
             warnings.append(
-                f"Order {order.order_no} was already extracted. Approve it before export if this copy should be kept."
+                f"Order {order.order_no} was also found on another invoice. Both copies are included in the Excel file."
             )
             order.warnings = warnings
 

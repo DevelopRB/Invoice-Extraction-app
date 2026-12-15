@@ -134,9 +134,9 @@ def export_rows(
     status: str | None = None,
     batch_id: int | None = None,
     invoice_id: int | None = None,
-    include_duplicates: bool = False,
+    include_duplicates: bool = True,
 ) -> list[dict]:
-    statuses = None if status else ["success", "needs_review"]
+    statuses = None if status else ["success", "completed_with_warnings", "needs_review"]
     clauses = _filters(
         q=q,
         status=status,
@@ -181,6 +181,9 @@ def _row(item: OrderItem, order: ExtractedOrder, page_row: InvoicePage, invoice:
     for key in ITEM_KEYS:
         value = getattr(item, key)
         payload[key] = as_money(value) if key == "item_price" else value
+    payload["purchase_price"] = as_money(order.purchase_price)
+    payload["purchase_currency"] = order.purchase_currency
+    payload["qty"] = item.qty
     return payload
 
 
@@ -229,6 +232,14 @@ def list_invoices(
     return list(rows), total
 
 
+def _page_missing_fields(page: InvoicePage) -> list[str]:
+    order = page.order
+    if order is None or page.extraction_status in {"failed", "no_invoice"}:
+        return []
+    checked = validate_extraction(_order_dict(order), [_item_dict(item) for item in order.items], [])
+    return checked["missing_fields"]
+
+
 def page_dict(page: InvoicePage) -> dict:
     order = page.order
     invoice = page.invoice
@@ -245,6 +256,7 @@ def page_dict(page: InvoicePage) -> dict:
         "buyer_name": order.buyer_name if order else "",
         "total_items": len(order.items) if order is not None else 0,
         "is_duplicate": page.is_duplicate,
+        "missing_fields": _page_missing_fields(page),
     }
 
 
@@ -320,7 +332,9 @@ def _summarise_batch(batch: Batch, invoices: list[Invoice]) -> dict:
         "file_count": len(invoices),
         "success_count": sum(invoice.extraction_status == "success" for invoice in invoices),
         "failed_count": sum(invoice.extraction_status == "failed" for invoice in invoices),
-        "review_count": sum(invoice.extraction_status == "needs_review" for invoice in invoices),
+        "review_count": sum(
+            invoice.extraction_status in {"needs_review", "completed_with_warnings"} for invoice in invoices
+        ),
         "pending_count": sum(invoice.processing_status in {"pending", "processing"} for invoice in invoices),
     }
 

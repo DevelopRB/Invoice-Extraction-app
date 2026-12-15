@@ -37,6 +37,7 @@ export interface PageRecord {
   buyer_name?: string;
   total_items: number;
   is_duplicate: boolean;
+  missing_fields?: string[];
 }
 
 export interface InvoiceRecord {

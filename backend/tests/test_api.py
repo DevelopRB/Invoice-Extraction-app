@@ -61,7 +61,8 @@ def test_sample_upload_process_edit_and_export(client, tmp_path):
     assert row["buyer_name"] == "Thomas Poole"
     assert row["buyer_country"] == "United Kingdom"
     assert row["buyer_city"] == "Romford"
-    assert row["buyer_address"] == "2 Saint James Gardens"
+    assert row["buyer_address1"] == "2 Saint James Gardens"
+    assert row["recipient_name"] == "Thomas Poole"
     assert row["pin_code"] == "RM65RY"
     assert row["currency"] == "GBP"
     assert row["item_code"] == "OBEW9780143027980"
@@ -73,7 +74,7 @@ def test_sample_upload_process_edit_and_export(client, tmp_path):
     assert row["delivery_date"] is None
     assert row["purchase_price"] == 68.05
     assert row["purchase_currency"] == "GBP"
-    assert row["extraction_status"] == "success"
+    assert row["extraction_status"] == "completed_with_warnings"
     assert row["buyer_state"] == ""
 
     edited = client.put(f"/api/extractions/{row['id']}", json={"buyer_city": "Hornchurch"})
@@ -84,14 +85,17 @@ def test_sample_upload_process_edit_and_export(client, tmp_path):
     exported = client.get("/api/export/excel")
     assert exported.status_code == 200
     sheet = load_workbook(BytesIO(exported.content)).active
-    assert [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))][0] == "Order no."
+    headers = [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
+    assert headers[0] == "OrderID"
+    assert len(headers) == 41
+    assert "PurchasePrice" not in headers
     assert sheet.max_row == 2
-    assert sheet["H2"].value == "Hornchurch"
-    assert sheet["T2"].value == 68.05
-    assert sheet["N2"].number_format == "@"
+    assert sheet.cell(2, headers.index("BuyerCity") + 1).value == "Hornchurch"
+    assert sheet.cell(2, headers.index("ItemPrice") + 1).value == 64.39
+    assert sheet.cell(2, headers.index("ISBNNo") + 1).number_format == "@"
 
     stats = client.get("/api/stats").json()
-    assert stats["successful"] == 1
+    assert stats["needs_review"] == 1
     assert stats["total_processed"] == 1
 
     history = client.get("/api/exports").json()
@@ -119,7 +123,7 @@ def test_partial_batch_keeps_the_good_invoice(client, tmp_path):
     assert processed.status_code == 200
     invoices = client.get("/api/invoices").json()["items"]
     by_name = {item["filename"]: item for item in invoices}
-    assert by_name["good.pdf"]["extraction_status"] == "success"
+    assert by_name["good.pdf"]["extraction_status"] == "completed_with_warnings"
     assert by_name["bad.pdf"]["extraction_status"] == "failed"
     rows = client.get("/api/extractions").json()
     assert rows["total"] == 1

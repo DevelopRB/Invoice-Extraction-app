@@ -1,10 +1,39 @@
-import { FileText, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { Download, FileText, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, getBatch, loadSample, processInvoices, uploadFiles } from "../api";
+import { ApiError, download, getBatch, loadSample, processInvoices, uploadFiles } from "../api";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatBytes } from "../format";
-import type { BatchSummary } from "../types";
+import type { BatchSummary, PageRecord } from "../types";
+
+function MissingNotice({ pages }: { pages: PageRecord[] }) {
+  const gaps = pages.filter((page) => (page.missing_fields?.length ?? 0) > 0 && page.extraction_status !== "failed");
+  if (!gaps.length) return null;
+  return (
+    <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950">
+      <p className="font-medium">Extraction completed successfully. Some values were not found in the uploaded invoices.</p>
+      <p className="mt-1 text-amber-900">You can download the Excel file now. Nothing else is required.</p>
+      <table className="mt-3 w-full text-left">
+        <thead>
+          <tr className="text-xs uppercase tracking-wide text-amber-800">
+            <th className="py-1 pr-3 font-semibold">Invoice</th>
+            <th className="py-1 pr-3 font-semibold">Page</th>
+            <th className="py-1 font-semibold">Missing fields</th>
+          </tr>
+        </thead>
+        <tbody>
+          {gaps.map((page) => (
+            <tr key={page.id} className="border-t border-amber-200">
+              <td className="py-2 pr-3">{page.filename}</td>
+              <td className="py-2 pr-3">{page.page_number}</td>
+              <td className="py-2">{page.missing_fields?.join(", ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 interface LocalFile {
   id: string;
@@ -182,6 +211,7 @@ export function UploadPage() {
         </div>
       )}
 
+      {batch && batch.status !== "processing" && <MissingNotice pages={batch.pages ?? []} />}
       {message && <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
@@ -199,9 +229,24 @@ export function UploadPage() {
           Use sample invoice
         </button>
         {batch && batch.status !== "processing" && (
-          <Link to={`/review?batch=${batch.id}`} className="rounded-xl border border-line bg-card px-4 py-2.5 font-semibold">
-            Review extracted data
-          </Link>
+          <>
+            <Link to={`/review?batch=${batch.id}`} className="rounded-xl border border-line bg-card px-4 py-2.5 font-semibold">
+              Review extracted data
+            </Link>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                download(`/api/export/excel?batch_id=${batch.id}`, "invoice-extract.xlsx").catch((reason: Error) =>
+                  setError(reason.message),
+                )
+              }
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-4 py-2.5 font-semibold disabled:opacity-50"
+            >
+              <Download size={16} />
+              Download Excel
+            </button>
+          </>
         )}
       </div>
 

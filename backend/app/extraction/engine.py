@@ -37,7 +37,7 @@ def interpret_page(
     if kind == "many":
         numbers = ", ".join(find_order_numbers(text, rules))
         return ExtractionOutcome(
-            status="needs_review",
+            status="completed_with_warnings",
             error_message=(
                 f"This page contains multiple invoices ({numbers}) and was not merged. "
                 "Split the page so each invoice can be processed separately."
@@ -156,7 +156,7 @@ def extract_invoice(
     if len(invoices) == 1:
         return invoices[0]
     return ExtractionOutcome(
-        status="needs_review",
+        status="completed_with_warnings",
         error_message="This PDF contains more than one invoice. Each page is extracted separately.",
         page_count=outcomes[0].page_count if outcomes else 0,
         page_number=0,

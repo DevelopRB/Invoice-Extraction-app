@@ -32,7 +32,8 @@ export function formatMoney(value: number | null | undefined) {
 }
 
 export function statusLabel(status: string) {
-  if (status === "needs_review") return "Needs review";
+  if (status === "needs_review") return "Completed with warnings";
+  if (status === "completed_with_warnings") return "Completed with warnings";
   if (status === "success") return "Success";
   if (status === "failed") return "Failed";
   if (status === "no_invoice") return "No invoice";

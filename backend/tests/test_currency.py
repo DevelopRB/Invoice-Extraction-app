@@ -108,7 +108,7 @@ def test_invoice_currency_comes_from_the_order_total(tmp_path: Path, country, pr
     pdf = tmp_path / "invoice.pdf"
     build_text_pdf(pdf, _invoice(country, price, total))
     outcome = extract_invoice(str(pdf))
-    assert outcome.status == "success", (
+    assert outcome.status == "completed_with_warnings", (
         outcome.missing_fields,
         outcome.uncertain_fields,
         outcome.warnings,
@@ -132,12 +132,11 @@ def test_ambiguous_currency_is_not_a_successful_extraction(tmp_path: Path, count
     pdf = tmp_path / "ambiguous.pdf"
     build_text_pdf(pdf, _invoice(country, price, total))
     outcome = extract_invoice(str(pdf))
-    assert outcome.status == "needs_review"
+    assert outcome.status == "completed_with_warnings"
     assert outcome.order["purchase_price"] == purchase
     assert outcome.order["currency"] in ("", None)
     assert outcome.order["purchase_currency"] in ("", None)
-    assert "currency" in outcome.missing_fields
-    assert "purchase_currency" in outcome.missing_fields
+    assert "Currency" in outcome.missing_fields
     assert any("ambiguous" in warning.lower() for warning in outcome.warnings)
 
 
@@ -181,9 +180,8 @@ def test_workbook_keeps_each_invoice_currency():
     sheet = build_workbook(rows).active
     headers = [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
     assert headers == list(HEADERS)
-    assert sheet["K2"].value == "GBP"
-    assert sheet["U2"].value == "GBP"
-    assert sheet["T2"].value == 68.05
-    assert sheet["K3"].value == "USD"
-    assert sheet["U3"].value == "USD"
-    assert sheet["T3"].value == 125.50
+    assert len(headers) == 41
+    currency = headers.index("Currency") + 1
+    assert sheet.cell(2, currency).value == "GBP"
+    assert sheet.cell(3, currency).value == "USD"
+    assert "PurchasePrice" not in headers

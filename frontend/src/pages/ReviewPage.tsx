@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Download, Eye, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { approveExtraction, download, getExtractions, updateExtraction } from "../api";
+import { download, getExtractions, updateExtraction } from "../api";
 import { COLUMNS, type ColumnDef } from "../columns";
 import { PdfDrawer } from "../components/PdfDrawer";
 import { StatusBadge } from "../components/StatusBadge";
@@ -169,7 +169,7 @@ export function ReviewPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">Review</p>
           <h1 className="mt-1 font-serif text-4xl">Extracted invoices</h1>
           <p className="mt-2 max-w-3xl text-sm text-stone-600">
-            One row is one product. Order and buyer details repeat on each product from the same invoice. Purchase price is the order total, so it also repeats and should not be summed across rows.
+            One row is one product. Blank cells were not on the invoice. You can download the Excel file without filling them in.
           </p>
         </div>
         <button
@@ -182,7 +182,7 @@ export function ReviewPage() {
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2 text-xs">
-        <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-900 ring-1 ring-amber-200">Amber cell: missing required value or uncertain extraction</span>
+        <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-900 ring-1 ring-amber-200">Amber cell: the reading was uncertain</span>
         <span className="rounded-full bg-white px-2 py-1 text-stone-500 ring-1 ring-line">Click any value to correct it</span>
       </div>
 
@@ -194,14 +194,19 @@ export function ReviewPage() {
         <select value={status} onChange={(event) => setParam("status", event.target.value)} className="rounded-xl border border-line bg-card px-3 py-2.5">
           <option value="">All statuses</option>
           <option value="success">Success</option>
-          <option value="needs_review">Needs review</option>
+          <option value="completed_with_warnings">Completed with warnings</option>
           <option value="failed">Failed</option>
         </select>
       </div>
+      {rows.some((row) => row.missing_fields.length > 0) && (
+        <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          Extraction completed successfully. Some values were not found in the uploaded invoices. You can export the Excel file without filling them in.
+        </p>
+      )}
       {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
 
       <div className="mt-4 overflow-auto rounded-2xl border border-line bg-card">
-        <table className="min-w-[2400px] border-separate border-spacing-0 text-left text-sm">
+        <table className="min-w-[5200px] border-separate border-spacing-0 text-left text-sm">
           <thead className="sticky top-0 z-10 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
             <tr>
               <th className="sticky left-0 z-20 bg-stone-50 px-3 py-3 font-semibold">File</th>
@@ -237,19 +242,10 @@ export function ReviewPage() {
                     </span>
                   </button>
                   {row.warnings.length > 0 && <p className="mt-1 max-w-52 text-xs text-amber-800">{row.warnings[0]}</p>}
-                  {row.extraction_status === "needs_review" && (
-                    <button
-                      type="button"
-                      className="mt-2 text-xs font-semibold text-moss"
-                      onClick={() => approveExtraction(row.id).then(load).catch((reason: Error) => setError(reason.message))}
-                    >
-                      Approve row
-                    </button>
-                  )}
                 </td>
                 <td className="px-3 py-2"><StatusBadge status={row.extraction_status} /></td>
                 {COLUMNS.map((column) => {
-                  const value = row[column.key as keyof ExtractionRow];
+                  const value = (row as unknown as Record<string, unknown>)[column.key];
                   const empty = value === null || value === undefined || value === "";
                   const uncertain = row.uncertain_fields.includes(column.key);
                   const highlight = uncertain || (empty && column.required);

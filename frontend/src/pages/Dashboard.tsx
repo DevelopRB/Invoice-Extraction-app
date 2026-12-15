@@ -33,7 +33,7 @@ export function Dashboard() {
     { label: "Total invoices processed", value: stats?.total_processed ?? "—", icon: Files, href: "/history", tone: "text-pine bg-emerald-50" },
     { label: "Successful extractions", value: stats?.successful ?? "—", icon: CheckCircle2, href: "/review?status=success", tone: "text-emerald-700 bg-emerald-50" },
     { label: "Failed extractions", value: stats?.failed ?? "—", icon: AlertTriangle, href: "/history?status=failed", tone: "text-rose-700 bg-rose-50" },
-    { label: "Pending reviews", value: stats?.needs_review ?? "—", icon: Clock3, href: "/review?status=needs_review", tone: "text-amber-800 bg-amber-50" },
+    { label: "Completed with warnings", value: stats?.needs_review ?? "—", icon: Clock3, href: "/review?status=completed_with_warnings", tone: "text-amber-800 bg-amber-50" },
   ];
 
   return (

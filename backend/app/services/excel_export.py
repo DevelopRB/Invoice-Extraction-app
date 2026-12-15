@@ -1,4 +1,4 @@
-"""Excel workbook with the 21 required columns, in order, and strict cell types."""
+"""Excel workbook in the 41-column OPS upload layout."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from app.fields import COLUMNS, FORCE_TEXT_KEYS
+from app.fields import COLUMNS, FORCE_TEXT_KEYS, HEADERS
 
 
 def _blank(value) -> bool:
@@ -70,13 +70,12 @@ def build_workbook(rows: list[dict]) -> Workbook:
             _write_cell(cell, column, row.get(column.key))
             cell.border = thin
             cell.alignment = Alignment(vertical="center")
-    widths = {
-        "A": 18, "B": 12, "C": 22, "D": 16, "E": 22, "F": 18, "G": 14, "H": 16,
-        "I": 32, "J": 14, "K": 12, "L": 16, "M": 22, "N": 18, "O": 10, "P": 14,
-        "Q": 15, "R": 16, "S": 16, "T": 16, "U": 18,
-    }
-    for letter, width in widths.items():
-        sheet.column_dimensions[letter].width = width
+    for index, column in enumerate(COLUMNS, start=1):
+        letter = get_column_letter(index)
+        sheet.column_dimensions[letter].width = 22 if column.kind == "text" else 16
+    problems = ops_workbook_problems(sheet)
+    if problems:
+        raise ValueError(" ".join(problems))
     last_row = max(1, sheet.max_row)
     sheet.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}{last_row}"
     sheet.freeze_panes = "A2"
@@ -87,6 +86,34 @@ def build_workbook(rows: list[dict]) -> Workbook:
     sheet.oddHeader.left.text = "Invoice Data Extractor"
     sheet.oddFooter.right.text = "Page &P of &N"
     return workbook
+
+
+def ops_workbook_problems(sheet) -> list[str]:
+    """Confirm the sheet can be uploaded to OPS without a column mismatch."""
+    problems: list[str] = []
+    headers = [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
+    if len(headers) != 41 or tuple(headers) != HEADERS:
+        problems.append("The workbook does not contain the 41 OPS columns in the required order.")
+        return problems
+    if sheet.max_column != 41:
+        problems.append("The workbook contains columns outside the OPS template.")
+    kind_by_header = {column.header: column.kind for column in COLUMNS}
+    text_keys = {COLUMNS[index].header for index, column in enumerate(COLUMNS) if column.key in FORCE_TEXT_KEYS}
+    for row in sheet.iter_rows(min_row=2, max_row=sheet.max_row):
+        for cell in row:
+            header = headers[cell.column - 1]
+            if cell.value is None:
+                continue
+            kind = kind_by_header[header]
+            if kind == "money" and not isinstance(cell.value, (int, float)):
+                problems.append(f"{header} must be a number.")
+            elif kind == "int" and not isinstance(cell.value, int):
+                problems.append(f"{header} must be a whole number.")
+            elif kind == "date" and not isinstance(cell.value, date):
+                problems.append(f"{header} must be a date.")
+            elif header in text_keys and cell.number_format != "@":
+                problems.append(f"{header} must stay stored as text.")
+    return problems
 
 
 def workbook_bytes(rows: list[dict]) -> bytes:

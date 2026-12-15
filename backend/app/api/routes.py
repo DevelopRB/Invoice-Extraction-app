@@ -314,7 +314,7 @@ def stats(db: Session = Depends(get_db)):
     counted = [page for page in finished if page.extraction_status != "no_invoice"]
     successful = sum(page.extraction_status == "success" for page in pages)
     failed = sum(page.extraction_status == "failed" for page in pages)
-    review = sum(page.extraction_status in {"needs_review", "no_invoice"} for page in pages)
+    review = sum(page.extraction_status in {"needs_review", "completed_with_warnings"} for page in pages)
     pending = sum(page.processing_status in {"pending", "processing"} for page in pages)
     item_counts = [len(page.order.items) for page in counted if page.order is not None and page.extraction_status != "failed"]
     sources: dict[str, int] = {}
@@ -344,7 +344,7 @@ def stats(db: Session = Depends(get_db)):
         "failed": failed,
         "needs_review": review,
         "pending": pending,
-        "success_rate": round((successful / len(counted)) * 100, 1) if counted else 0,
+        "success_rate": round(((successful + review) / len(counted)) * 100, 1) if counted else 0,
         "average_items": round(sum(item_counts) / len(item_counts), 2) if item_counts else 0,
         "sources": sources,
         "recent": recent,
@@ -358,7 +358,7 @@ def export_excel(
     status: str | None = None,
     batch_id: int | None = None,
     invoice_id: int | None = None,
-    include_duplicates: bool = False,
+    include_duplicates: bool = True,
     db: Session = Depends(get_db),
 ):
     rows = export_rows(

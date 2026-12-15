@@ -61,6 +61,7 @@ def upgrade_schema() -> None:
         if "page_id" not in columns:
             _rebuild_orders_table()
     Base.metadata.create_all(bind=engine)
+    _ensure_ops_columns()
     session = SessionLocal()
     try:
         invoices = list(session.scalars(select(Invoice)).all())
@@ -84,6 +85,55 @@ def upgrade_schema() -> None:
         session.commit()
     finally:
         session.close()
+
+
+def _ensure_ops_columns() -> None:
+    """Add OPS fields to a database created before the 41-column export."""
+    from sqlalchemy import text
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    statements: list[str] = []
+    if "extracted_orders" in tables:
+        present = {column["name"] for column in inspector.get_columns("extracted_orders")}
+        for name, size in (
+            ("buyer_email", 160),
+            ("buyer_phone", 40),
+            ("buyer_address1", 160),
+            ("buyer_address2", 160),
+            ("buyer_address3", 160),
+            ("recipient_name", 160),
+            ("recipient_address1", 160),
+            ("recipient_address2", 160),
+            ("recipient_address3", 160),
+            ("recipient_email", 160),
+            ("recipient_pin_code", 20),
+            ("recipient_phone", 40),
+            ("recipient_country", 80),
+            ("recipient_state", 80),
+            ("recipient_city", 80),
+            ("customer_remarks", 300),
+            ("field1", 160),
+            ("field2", 160),
+            ("field3", 160),
+            ("field4", 160),
+            ("vat_type", 40),
+            ("vat_no", 40),
+        ):
+            if name not in present:
+                statements.append(
+                    f"ALTER TABLE extracted_orders ADD COLUMN {name} VARCHAR({size}) DEFAULT ''"
+                )
+    if "order_items" in tables:
+        present = {column["name"] for column in inspector.get_columns("order_items")}
+        for name, size in (("author", 160), ("title", 240)):
+            if name not in present:
+                statements.append(f"ALTER TABLE order_items ADD COLUMN {name} VARCHAR({size}) DEFAULT ''")
+    if not statements:
+        return
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
 
 
 def _sqlite(script) -> None:

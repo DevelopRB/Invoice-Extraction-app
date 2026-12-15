@@ -77,7 +77,7 @@ export function HistoryPage() {
         >
           <option value="">All statuses</option>
           <option value="success">Success</option>
-          <option value="needs_review">Needs review</option>
+          <option value="completed_with_warnings">Completed with warnings</option>
           <option value="failed">Failed</option>
           <option value="no_invoice">No invoice</option>
           <option value="pending">Pending</option>

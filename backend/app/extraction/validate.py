@@ -1,14 +1,20 @@
-"""Field validation. Uncertain values stay visible and are never promoted to success."""
+"""Field checks. A blank cell is a warning, never a failed extraction."""
 
 from __future__ import annotations
 
+import re
+
 from app.extraction.isbn import normalize_isbn
 from app.extraction.money import is_iso_currency
-from app.fields import COLUMN_BY_KEY, REQUIRED_KEYS
+from app.fields import COLUMNS, COLUMN_BY_KEY
 
 
 def _blank(value) -> bool:
     return value is None or value == ""
+
+
+def _read(order: dict, item: dict, key: str, level: str):
+    return item.get(key) if level == "item" else order.get(key)
 
 
 def validate_extraction(
@@ -18,18 +24,20 @@ def validate_extraction(
     *,
     uncertain_below: float = 0.75,
 ) -> dict:
-    uncertain = set()
-    missing = set()
+    uncertain: set[str] = set()
+    missing: set[str] = set()
+    rows = items or [{}]
 
     def consider(bucket: dict, key: str) -> None:
         value = bucket.get(key)
         confidence = bucket.get("confidence", {}).get(key, 1.0)
         if _blank(value):
-            missing.add(key)
             return
         if confidence < uncertain_below:
             uncertain.add(key)
-        column = COLUMN_BY_KEY[key]
+        column = COLUMN_BY_KEY.get(key)
+        if column is None:
+            return
         if column.kind == "int" and (not isinstance(value, int) or value < 0):
             uncertain.add(key)
         if column.kind == "money":
@@ -38,43 +46,26 @@ def validate_extraction(
                     uncertain.add(key)
             except (TypeError, ValueError):
                 uncertain.add(key)
-        if key in {"currency", "purchase_currency"} and not is_iso_currency(str(value)):
+        if key == "currency" and not is_iso_currency(str(value)):
             uncertain.add(key)
-        if key == "isbn" and normalize_isbn(str(value)) != str(value).replace("-", "").replace(" ", "").upper():
-            uncertain.add(key)
-        if key == "purchase_price":
-            source = bucket.get("sources", {}).get("purchase_price", "")
-            if source not in {"manual"} and "total" not in source.lower():
+        if key == "isbn":
+            compact = re.sub(r"[^0-9Xx]", "", str(value)).upper()
+            if not (re.fullmatch(r"\d{13}", compact) or normalize_isbn(str(value))):
                 uncertain.add(key)
 
-    for key in order:
-        if key in {"confidence", "sources"}:
-            continue
-        if key in COLUMN_BY_KEY:
-            consider(order, key)
-    for item in items:
-        for key in item:
-            if key in {"confidence", "sources"}:
-                continue
-            if key in COLUMN_BY_KEY:
-                consider(item, key)
+    for item in rows:
+        for column in COLUMNS:
+            value = _read(order, item, column.key, column.level)
+            if _blank(value):
+                missing.add(column.header)
+            else:
+                consider(item if column.level == "item" else order, column.key)
 
-    required_missing = sorted(key for key in missing if key in REQUIRED_KEYS)
-    any_value = any(not _blank(order.get(key)) for key in COLUMN_BY_KEY if key in order)
-    any_item_value = any(
-        not _blank(item.get(key)) for item in items for key in COLUMN_BY_KEY if key in item
-    )
-    if not any_value and not any_item_value:
-        status = "needs_review"
-    elif required_missing or uncertain:
-        status = "needs_review"
-    else:
-        status = "success"
-
+    status = "success" if not missing else "completed_with_warnings"
     return {
         "status": status,
         "missing_fields": sorted(missing),
         "uncertain_fields": sorted(uncertain),
         "warnings": warnings,
-        "required_missing": required_missing,
+        "required_missing": [],
     }

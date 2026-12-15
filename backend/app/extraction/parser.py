@@ -93,6 +93,7 @@ def _empty_order() -> dict:
     order = {key: "" for key in ORDER_KEYS}
     for key in ("order_qty", "shipping_price", "purchase_price", "purchase_date", "ship_date", "delivery_date"):
         order[key] = None
+    order["purchase_currency"] = ""
     order["confidence"] = {}
     order["sources"] = {}
     return order
@@ -414,12 +415,16 @@ def _items(lines: list[str], rules: RuleSet, summary: dict[str, Money], summary_
         window_lines = [line for _, line in window]
         item = _empty_item()
         _put(item, "item_code", code, 0.96, source)
+        stop_before = sku_hits[position - 1][0] if position > 0 else -1
+        title = _product_title_before_sku(lines, index, stop_before)
+        if title:
+            _put(item, "title", title, 0.85, "product lines above item code")
         isbn = isbn_from_sku(code)
         explicit_isbn = _isbn_in_lines(window_lines, rules)
         if explicit_isbn:
             _put(item, "isbn", explicit_isbn[0], explicit_isbn[1], explicit_isbn[2])
         elif isbn:
-            _put(item, "isbn", isbn, 0.93, "validated isbn inside item code")
+            _put(item, "isbn", isbn, 0.93, "13-digit number at the end of the item code")
 
         item_id = _labeled_value(window_lines, rules.item_id_labels)
         if item_id:
@@ -442,6 +447,68 @@ def _items(lines: list[str], rules: RuleSet, summary: dict[str, Money], summary_
         items.append(item)
 
     return items
+
+
+def _title_stop_line(text: str) -> bool:
+    """True when this line is invoice structure, not part of the product name."""
+    if not text or parse_money(text):
+        return True
+    if re.match(r"^\d+\s*[x×]\b", text, re.IGNORECASE):
+        return True
+    if re.match(r"^\d+\s+items?\b", text, re.IGNORECASE):
+        return True
+    if re.match(
+        r"^(?:sku|item code|quantity|qty|price|isbn|author|order|shop|payment|tax|delivery|shipping|subtotal|discount)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return True
+    if _is_section_line(text):
+        return True
+    if canonical_country(text):
+        return True
+    return False
+
+
+def _join_title_parts(parts: list[str]) -> str:
+    joined = " ".join(part.strip() for part in parts if part and part.strip())
+    joined = re.sub(r"\s+", " ", joined).strip()
+    # Keep a space before a bracketed edition when the main title and the bracket
+    # were on separate lines: "...Chesteron [Premium Leather Bound]"
+    joined = re.sub(r"\s+\[", " [", joined)
+    joined = re.sub(r"\[\s+", "[", joined)
+    joined = re.sub(r"\s+\]", "]", joined)
+    return joined
+
+
+def _product_title_before_sku(lines: list[str], sku_index: int, stop_before: int = -1) -> str:
+    """Join every consecutive product-name line above the SKU into one Title."""
+    parts: list[str] = []
+    for cursor in range(sku_index - 1, stop_before, -1):
+        text = lines[cursor].strip()
+        if not text:
+            if parts:
+                break
+            continue
+        if _title_stop_line(text):
+            break
+        if len(text) > 180:
+            break
+        parts.append(text)
+        if len(parts) >= 8:
+            break
+    if not parts:
+        return ""
+    parts.reverse()
+    return _join_title_parts(parts)
+
+
+def _labeled_text(lines: list[str], labels: list[str]) -> tuple[str, str] | None:
+    for line in lines:
+        hit = _match_labels(line, labels)
+        if hit and hit[1]:
+            return hit[1].strip(" ."), hit[0]
+    return None
 
 
 def _isbn_in_lines(lines: list[str], rules: RuleSet) -> tuple[str, float, str] | None:
@@ -520,37 +587,46 @@ def _extended_price(item: dict) -> Decimal | None:
 
 
 def _assign_item_price_from_subtotal(items: list[dict], summary: dict, warnings: list[str]) -> None:
-    """Item price is the subtotal. Item total, order total, and delivery are not substitutes."""
+    """Prefer Subtotal, then Item total. Never use Order total or Delivery total."""
     subtotal = summary.get("subtotal")
-    if not isinstance(subtotal, Money):
+    item_total = summary.get("item_total")
+    if isinstance(subtotal, Money):
+        money = subtotal
+        label = summary.get("subtotal_label")
+        source = str(label) if isinstance(label, str) else "subtotal"
+    elif isinstance(item_total, Money):
+        money = item_total
+        label = summary.get("item_total_label")
+        source = str(label) if isinstance(label, str) else "item total"
+    else:
         for item in items:
             _clear_item_price(item)
-        warnings.append("No subtotal was found, so item price was left blank for manual review.")
+        warnings.append(
+            "No Subtotal or Item total was found, so ItemPrice was left blank."
+        )
         return
 
-    label = summary.get("subtotal_label")
-    source = str(label) if isinstance(label, str) else "subtotal"
-    amount = quantize_money(subtotal.amount)
+    amount = quantize_money(money.amount)
     if len(items) == 1:
         _put(items[0], "item_price", amount, 0.97, source)
         return
 
-    # One subtotal covers every product. Keep each line's own labeled price only
-    # when those prices add up to that subtotal. Otherwise leave them blank.
+    # One summary amount covers every product. Keep each line's own labeled price
+    # only when those prices add up to that amount. Otherwise leave them blank.
     line_sources = {"unit price", "item price", "price each", "price", "quantity x price"}
     extended = [_extended_price(item) for item in items]
     sources = [str(item.get("sources", {}).get("item_price", "")).lower() for item in items]
     matched = (
         all(name in line_sources for name in sources)
         and all(value is not None for value in extended)
-        and abs(sum(extended, Decimal("0")) - subtotal.amount) <= Decimal("0.02")
+        and abs(sum(extended, Decimal("0")) - money.amount) <= Decimal("0.02")
     )
     if matched:
         return
     for item in items:
         _clear_item_price(item)
     warnings.append(
-        "The subtotal covers more than one item and does not match their prices, so item price was left blank for manual review."
+        f"The {source} covers more than one item and does not match their prices, so ItemPrice was left blank."
     )
 
 
@@ -665,4 +741,63 @@ def parse_invoice_text(text: str, rules: RuleSet) -> tuple[dict, list[dict], lis
         warnings.append("No product lines were found. One blank row was kept for review.")
 
     _assign_item_price_from_subtotal(items, summary, warnings)
+    _capture_page_notes(lines, order, items)
+    _mirror_recipient(order)
+    _warn_for_blank_targets(order, items, warnings)
     return order, items, warnings
+
+
+def _warn_for_blank_targets(order: dict, items: list[dict], warnings: list[str]) -> None:
+    """Missing state, postal code, or ISBN is a note. It does not stop the Excel file."""
+    if not order.get("buyer_state"):
+        warnings.append("Buyer state was not found on the invoice, so BuyerState was left blank.")
+    if not order.get("pin_code"):
+        warnings.append("Buyer postal code was not found on the invoice, so BuyerPostalCode was left blank.")
+    if any(not item.get("isbn") for item in items):
+        warnings.append("ISBN was not found on the invoice, so ISBNNo was left blank.")
+
+
+_NOTE_LABELS = (
+    ("customer_remarks", ["customer remarks", "gift message", "message to seller", "order notes", "notes", "remarks"]),
+    ("vat_type", ["vat type", "tax type"]),
+    ("vat_no", ["vat no", "vat number", "vat registration", "gstin", "tax id"]),
+    ("field1", ["field 1", "field1"]),
+    ("field2", ["field 2", "field2"]),
+    ("field3", ["field 3", "field3"]),
+    ("field4", ["field 4", "field4"]),
+)
+
+
+def _capture_page_notes(lines: list[str], order: dict, items: list[dict]) -> None:
+    for key, labels in _NOTE_LABELS:
+        found = _labeled_text(lines, labels)
+        if found and not order.get(key):
+            _put(order, key, found[0], 0.9, found[1])
+    author = _labeled_text(lines, ["author", "written by"])
+    if author:
+        for item in items:
+            if not item.get("author"):
+                _put(item, "author", author[0], 0.9, author[1])
+
+
+def _mirror_recipient(order: dict) -> None:
+    """When the invoice has one person, the buyer and the recipient are the same."""
+    pairs = (
+        ("recipient_name", "buyer_name"),
+        ("recipient_address1", "buyer_address1"),
+        ("recipient_address2", "buyer_address2"),
+        ("recipient_address3", "buyer_address3"),
+        ("recipient_email", "buyer_email"),
+        ("recipient_pin_code", "pin_code"),
+        ("recipient_phone", "buyer_phone"),
+        ("recipient_country", "buyer_country"),
+        ("recipient_state", "buyer_state"),
+        ("recipient_city", "buyer_city"),
+    )
+    if any(order.get(dest) for dest, _source in pairs):
+        return
+    for dest, source in pairs:
+        value = order.get(source)
+        if value not in (None, ""):
+            confidence = order.get("confidence", {}).get(source, 0.9)
+            _put(order, dest, value, confidence, "same as buyer")
