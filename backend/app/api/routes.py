@@ -65,7 +65,7 @@ def health(db: Session = Depends(get_db)):
         "database": database,
         "ocr": "available" if resolve_tesseract_cmd(get_settings().tesseract_cmd) else "unavailable",
         "auth_required": bool(get_settings().api_key),
-        "version": "1.0.0",
+        "version": "1.0.5",
     }
 
 
