@@ -34,6 +34,7 @@ def _lines(order: str, country: str, price: str, total: str) -> list[str]:
         "SKU: BOOK-1",
         "Quantity: 1",
         f"Price: {price}",
+        f"Subtotal: {price}",
         f"Order total: {total}",
     ]
 
@@ -71,10 +72,10 @@ def test_each_page_is_its_own_invoice(client, tmp_path):
     assert all(page["filename"] == "batch.pdf" for page in batch["pages"])
 
     rows = client.get("/api/extractions").json()["items"]
-    assert [(row["page_number"], row["order_no"], row["currency"], row["purchase_price"], row["purchase_currency"]) for row in rows] == [
-        (1, "100200301", "GBP", 68.05, "GBP"),
-        (2, "100200302", "USD", 125.50, "USD"),
-        (3, "100200303", "EUR", 89.99, "EUR"),
+    assert [(row["page_number"], row["order_no"], row["currency"], row["item_price"], row["purchase_price"], row["purchase_currency"]) for row in rows] == [
+        (1, "100200301", "GBP", 10.0, 68.05, "GBP"),
+        (2, "100200302", "USD", 100.0, 125.50, "USD"),
+        (3, "100200303", "EUR", 80.0, 89.99, "EUR"),
     ]
     assert all(row["invoice_id"] == invoice_id and row["filename"] == "batch.pdf" for row in rows)
 

@@ -1,6 +1,6 @@
 {
   "name": "invoice-data-extractor",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "description": "Invoice Data Extractor for the operations desk",
   "author": "DevelopRB",
@@ -29,6 +29,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "logger.js",
       "package.json"
     ],
     "extraResources": [

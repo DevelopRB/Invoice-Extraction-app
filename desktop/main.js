@@ -1,13 +1,17 @@
-const { app, BrowserWindow, dialog } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
+const { createLogger } = require("./logger");
 
 const repoRoot = path.resolve(__dirname, "..");
 let backend = null;
 let quitting = false;
+let log = null;
+let manualCheck = null;
+let stderrTail = "";
 
 function freePort(start) {
   return new Promise((resolve) => {
@@ -38,8 +42,7 @@ function startBackend(port) {
   if (!fs.existsSync(launch.command)) {
     throw new Error(`Invoice service was not found at ${launch.command}`);
   }
-  const logPath = path.join(app.getPath("userData"), "backend.log");
-  const log = fs.createWriteStream(logPath, { flags: "a" });
+  const backendLog = fs.createWriteStream(path.join(log.directory, "backend.log"), { flags: "a" });
   backend = spawn(launch.command, launch.args, {
     cwd: launch.cwd,
     env: {
@@ -50,13 +53,27 @@ function startBackend(port) {
     },
     windowsHide: true,
   });
-  backend.stdout?.pipe(log);
-  backend.stderr?.pipe(log);
-  backend.on("exit", (code) => {
-    if (!quitting && code) {
-      dialog.showErrorBox("Invoice Data Extractor", `The local service stopped (code ${code}). See backend.log in the app data folder.`);
-    }
+  stderrTail = "";
+  backend.stdout?.pipe(backendLog);
+  backend.stderr?.on("data", (chunk) => {
+    stderrTail = `${stderrTail}${chunk.toString()}`.slice(-8000);
   });
+  backend.stderr?.pipe(backendLog);
+  backend.on("exit", (code, signal) => {
+    if (quitting || !code) return;
+    const detail = [
+      `The invoice service stopped (code ${code}${signal ? `, signal ${signal}` : ""}).`,
+      stderrTail.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    log.crash(detail);
+    dialog.showErrorBox(
+      "Invoice Data Extractor",
+      `The local service stopped (code ${code}). The details were saved in the log folder.`,
+    );
+  });
+  log.info(`Invoice service started on port ${port}`);
 }
 
 function stopBackend() {
@@ -76,14 +93,26 @@ async function waitForService(port) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error("The invoice service did not start. See backend.log in the app data folder.");
+  throw new Error("The invoice service did not start. See the log folder for backend.log.");
 }
 
-function watchForUpdates() {
-  if (!app.isPackaged) return;
+function finishManualCheck(result) {
+  if (!manualCheck) return;
+  const resolve = manualCheck;
+  manualCheck = null;
+  resolve(result);
+}
+
+function setupUpdater() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on("update-available", (info) => {
+    log.info(`Update available: ${info.version}`);
+    finishManualCheck({
+      status: "available",
+      version: info.version,
+      message: `Version ${info.version} is ready to download.`,
+    });
     dialog
       .showMessageBox({
         type: "info",
@@ -98,7 +127,16 @@ function watchForUpdates() {
         if (response === 0) autoUpdater.downloadUpdate();
       });
   });
+  autoUpdater.on("update-not-available", () => {
+    const message = `Version ${app.getVersion()} is the latest.`;
+    log.info(message);
+    if (manualCheck) {
+      dialog.showMessageBox({ type: "info", title: "No update", message });
+    }
+    finishManualCheck({ status: "current", version: app.getVersion(), message });
+  });
   autoUpdater.on("update-downloaded", () => {
+    log.info("Update downloaded");
     dialog
       .showMessageBox({
         type: "info",
@@ -117,13 +155,103 @@ function watchForUpdates() {
         }
       });
   });
-  autoUpdater.on("error", () => {
-    // A failed update check should not block the desk.
+  autoUpdater.on("error", (error) => {
+    const message = error?.message || "The update check failed.";
+    log.error(`Update check failed: ${message}`);
+    if (manualCheck) {
+      dialog.showMessageBox({
+        type: "error",
+        title: "Update check failed",
+        message: "Could not check for updates.",
+        detail: `${message}\n\nThe details were saved in the log folder.`,
+      });
+    }
+    finishManualCheck({ status: "error", version: app.getVersion(), message });
   });
-  autoUpdater.checkForUpdates();
-  setInterval(() => {
-    autoUpdater.checkForUpdates();
-  }, 4 * 60 * 60 * 1000);
+}
+
+function checkForUpdates() {
+  if (!app.isPackaged) {
+    return Promise.resolve({
+      status: "unavailable",
+      version: app.getVersion(),
+      message: "Update checks run in the installed app. This development copy does not contact GitHub.",
+    });
+  }
+  if (manualCheck) {
+    return Promise.resolve({
+      status: "checking",
+      version: app.getVersion(),
+      message: "An update check is already running.",
+    });
+  }
+  return new Promise((resolve) => {
+    manualCheck = resolve;
+    autoUpdater.checkForUpdates().catch((error) => {
+      const message = error?.message || "The update check failed.";
+      log.error(message);
+      finishManualCheck({ status: "error", version: app.getVersion(), message });
+    });
+  });
+}
+
+function installMenu() {
+  const menu = Menu.buildFromTemplate([
+    {
+      label: "File",
+      submenu: [{ role: "quit" }],
+    },
+    {
+      label: "Help",
+      submenu: [
+        { label: "Check for updates", click: () => checkForUpdates() },
+        {
+          label: "Open log folder",
+          click: () => shell.openPath(log.directory),
+        },
+        { type: "separator" },
+        { label: `Version ${app.getVersion()}`, enabled: false },
+      ],
+    },
+  ]);
+  Menu.setApplicationMenu(menu);
+}
+
+function installIpc() {
+  ipcMain.handle("desk:info", () => ({
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    logDirectory: log.directory,
+  }));
+  ipcMain.handle("desk:check-for-updates", () => checkForUpdates());
+  ipcMain.handle("desk:open-logs", async () => {
+    const error = await shell.openPath(log.directory);
+    if (error) log.error(`Could not open the log folder: ${error}`);
+    return { ok: !error, message: error || log.directory };
+  });
+  ipcMain.on("desk:report-error", (_event, details) => {
+    const message = details?.message || "Unknown renderer error";
+    const stack = details?.stack ? `\n${details.stack}` : "";
+    const source = details?.source || "renderer";
+    log.error(`${source}: ${message}${stack}`);
+  });
+}
+
+function installCrashHandlers() {
+  process.on("uncaughtException", (error) => {
+    log.crash(`Main process exception: ${error?.stack || error}`);
+  });
+  process.on("unhandledRejection", (reason) => {
+    const detail = reason instanceof Error ? reason.stack || reason.message : String(reason);
+    log.crash(`Main process rejection: ${detail}`);
+  });
+  app.on("render-process-gone", (_event, _contents, details) => {
+    log.crash(`Window process ended: ${details.reason} (exit ${details.exitCode})`);
+  });
+  app.on("child-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit") return;
+    log.crash(`Child process ended: ${details.type} ${details.reason} (exit ${details.exitCode})`);
+  });
 }
 
 async function openDesk() {
@@ -136,11 +264,22 @@ async function openDesk() {
     minWidth: 960,
     minHeight: 640,
     title: "Invoice Data Extractor",
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
+  window.webContents.on("unresponsive", () => {
+    log.error("The window stopped responding.");
+  });
+  window.webContents.on("did-fail-load", (_event, code, description, failedUrl) => {
+    log.error(`Page failed to load (${code}) ${failedUrl}: ${description}`);
+  });
   await window.loadURL(url);
-  watchForUpdates();
+  if (app.isPackaged) {
+    autoUpdater.checkForUpdates().catch((error) => log.error(error?.message || String(error)));
+    setInterval(() => {
+      autoUpdater.checkForUpdates().catch((error) => log.error(error?.message || String(error)));
+    }, 4 * 60 * 60 * 1000);
+  }
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -154,7 +293,16 @@ if (!gotLock) {
       window.focus();
     }
   });
-  app.whenReady().then(openDesk).catch((error) => {
+  app.whenReady().then(() => {
+    log = createLogger(path.join(app.getPath("userData"), "logs"));
+    log.info(`Started version ${app.getVersion()} packaged=${app.isPackaged}`);
+    installCrashHandlers();
+    setupUpdater();
+    installIpc();
+    installMenu();
+    return openDesk();
+  }).catch((error) => {
+    log?.crash(error?.stack || error?.message || String(error));
     dialog.showErrorBox("Invoice Data Extractor", error.message);
     app.quit();
   });

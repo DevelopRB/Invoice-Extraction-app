@@ -441,7 +441,6 @@ def _items(lines: list[str], rules: RuleSet, summary: dict[str, Money], summary_
                 _put(item, "item_price", quantize_money(money.amount), 0.95, "quantity x price")
         items.append(item)
 
-    _fill_missing_prices(items, summary)
     return items
 
 
@@ -505,19 +504,54 @@ def _price_in_window(lines: list[str], rules: RuleSet) -> tuple[Money, float, st
     return None
 
 
-def _fill_missing_prices(items: list[dict], summary: dict[str, Money]) -> None:
-    item_total = summary.get("item_total")
-    if not isinstance(item_total, Money) or len(items) != 1:
+def _clear_item_price(item: dict) -> None:
+    item["item_price"] = None
+    item.get("confidence", {}).pop("item_price", None)
+    item.get("sources", {}).pop("item_price", None)
+
+
+def _extended_price(item: dict) -> Decimal | None:
+    price = item.get("item_price")
+    if not isinstance(price, Decimal):
+        return None
+    qty = item.get("qty")
+    count = qty if isinstance(qty, int) and qty > 0 else 1
+    return price * Decimal(count)
+
+
+def _assign_item_price_from_subtotal(items: list[dict], summary: dict, warnings: list[str]) -> None:
+    """Item price is the subtotal. Item total, order total, and delivery are not substitutes."""
+    subtotal = summary.get("subtotal")
+    if not isinstance(subtotal, Money):
+        for item in items:
+            _clear_item_price(item)
+        warnings.append("No subtotal was found, so item price was left blank for manual review.")
         return
-    item = items[0]
-    if item.get("item_price") not in (None, ""):
+
+    label = summary.get("subtotal_label")
+    source = str(label) if isinstance(label, str) else "subtotal"
+    amount = quantize_money(subtotal.amount)
+    if len(items) == 1:
+        _put(items[0], "item_price", amount, 0.97, source)
         return
-    qty = item.get("qty") or 1
-    if qty <= 0:
+
+    # One subtotal covers every product. Keep each line's own labeled price only
+    # when those prices add up to that subtotal. Otherwise leave them blank.
+    line_sources = {"unit price", "item price", "price each", "price", "quantity x price"}
+    extended = [_extended_price(item) for item in items]
+    sources = [str(item.get("sources", {}).get("item_price", "")).lower() for item in items]
+    matched = (
+        all(name in line_sources for name in sources)
+        and all(value is not None for value in extended)
+        and abs(sum(extended, Decimal("0")) - subtotal.amount) <= Decimal("0.02")
+    )
+    if matched:
         return
-    unit = (item_total.amount / Decimal(qty)).quantize(Decimal("0.01"))
-    confidence = 0.82 if qty == 1 else 0.68
-    _put(item, "item_price", unit, confidence, "item total split across quantity")
+    for item in items:
+        _clear_item_price(item)
+    warnings.append(
+        "The subtotal covers more than one item and does not match their prices, so item price was left blank for manual review."
+    )
 
 
 def _items_without_sku(
@@ -539,7 +573,6 @@ def _items_without_sku(
     if item_id:
         _put(item, "order_item_id", item_id[0], 0.9, item_id[1])
     if any(item.get(key) not in (None, "") for key in ITEM_KEYS):
-        _fill_missing_prices([item], summary)
         return [item]
     return []
 
@@ -631,4 +664,5 @@ def parse_invoice_text(text: str, rules: RuleSet) -> tuple[dict, list[dict], lis
         items = [_empty_item()]
         warnings.append("No product lines were found. One blank row was kept for review.")
 
+    _assign_item_price_from_subtotal(items, summary, warnings)
     return order, items, warnings

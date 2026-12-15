@@ -86,6 +86,7 @@ def _invoice(country: str, price: str, total: str) -> list[str]:
         "SKU: BOOK-1",
         "Quantity: 1",
         f"Price: {price}",
+        f"Subtotal: {price}",
         f"Order total: {total}",
     ]
 

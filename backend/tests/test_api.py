@@ -67,7 +67,7 @@ def test_sample_upload_process_edit_and_export(client, tmp_path):
     assert row["item_code"] == "OBEW9780143027980"
     assert row["isbn"] == "9780143027980"
     assert row["qty"] == 1
-    assert row["item_price"] == 71.54
+    assert row["item_price"] == 64.39
     assert row["shipping_price"] == 3.66
     assert row["ship_date"] == "2027-01-08"
     assert row["delivery_date"] is None

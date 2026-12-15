@@ -69,7 +69,8 @@ def test_sample_invoice_matches_expected_values(tmp_path: Path):
     assert item["item_code"] == "OBEW9780143027980"
     assert item["isbn"] == "9780143027980"
     assert item["qty"] == 1
-    assert item["item_price"] == Decimal("71.54")
+    assert item["item_price"] == Decimal("64.39")
+    assert "subtotal" in item["sources"]["item_price"].lower()
     assert item["order_item_id"] in ("", None)
 
 
@@ -98,8 +99,40 @@ def test_real_etsy_receipt_matches_expected_values():
     assert item["item_code"] == "OBEW9780143027980"
     assert item["isbn"] == "9780143027980"
     assert item["qty"] == 1
-    assert item["item_price"] == Decimal("71.54")
+    assert item["item_price"] == Decimal("64.39")
+    assert "subtotal" in item["sources"]["item_price"].lower()
     assert item["order_item_id"] in ("", None)
+
+
+def test_item_price_is_blank_when_the_subtotal_is_missing(tmp_path: Path):
+    lines = [
+        "vellichorbindings",
+        "Order #4276859948",
+        "Order date: 10 Dec 2026",
+        "Ship to",
+        "Thomas Poole",
+        "2 Saint James Gardens",
+        "Romford",
+        "RM6 5RY",
+        "United Kingdom",
+        "SKU: OBEW9780143027980",
+        "Quantity: 1",
+        "1 x £71.54",
+        "Item total: £71.54",
+        "Shop discount: -£7.15",
+        "Delivery total: £3.66",
+        "Order total: £68.05",
+        "Scheduled to dispatch by 08 Jan 2027",
+    ]
+    pdf = tmp_path / "no-subtotal.pdf"
+    build_text_pdf(pdf, lines)
+    outcome = extract_invoice(str(pdf))
+    assert outcome.items[0]["item_price"] is None
+    assert outcome.order["purchase_price"] == Decimal("68.05")
+    assert outcome.order["shipping_price"] == Decimal("3.66")
+    assert outcome.status == "needs_review"
+    assert "item_price" in outcome.missing_fields
+    assert any("subtotal" in warning.lower() for warning in outcome.warnings)
 
 
 def test_purchase_price_is_not_taken_from_item_total_when_order_total_is_missing(tmp_path: Path):

@@ -27,14 +27,16 @@ The ops install is a Windows app. They install it once. Later versions are publi
 
 The repository is https://github.com/DevelopRB/Invoice-Extraction-app.
 
-To publish an update, push a version tag:
+To publish an update, push a higher version tag:
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
-GitHub Actions builds the installer and attaches it to that release. On each ops computer the open app shows **Update available**. They can download it then, or leave it until they restart. Invoice files stay in that computer's app data and are not replaced by the update.
+GitHub Actions builds the installer and attaches it to that release. On each ops computer the open app shows **Update available**. They can also open **Help** and choose **Check for updates** if that notice does not appear. The installed version is shown in the sidebar and on the Help page. They can download the update then, or leave it until they restart. Invoice files stay in that computer's app data and are not replaced by the update.
+
+If the app closes unexpectedly, the log folder on that computer contains `app.log`, `crash.log`, `backend.log`, and `backend-crash.log`. Help includes **Open log folder**. Those files record the failure. They do not include invoice amounts or buyer details.
 
 The first install is the `Invoice Data Extractor Setup` file on the GitHub Releases page. Windows may ask them to choose **More info**, then **Run anyway**, because the installer is not code-signed.
 

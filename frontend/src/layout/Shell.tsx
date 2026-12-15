@@ -1,4 +1,4 @@
-import { FileScan, History, LayoutDashboard, Settings, Upload } from "lucide-react";
+import { CircleHelp, FileScan, History, LayoutDashboard, Settings, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { apiKey, getHealth, setApiKey } from "../api";
@@ -9,16 +9,22 @@ const links = [
   { to: "/upload", label: "Upload Invoices", icon: Upload, end: false },
   { to: "/history", label: "Extraction History", icon: History, end: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
+  { to: "/help", label: "Help", icon: CircleHelp, end: false },
 ];
 
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
+  const [installedVersion, setInstalledVersion] = useState("");
   const [key, setKey] = useState(apiKey());
   const [unlocked, setUnlocked] = useState(Boolean(apiKey()));
   const [error, setError] = useState("");
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null));
+    window.invoiceDesk
+      ?.getInfo()
+      .then((info) => setInstalledVersion(info.version))
+      .catch(() => setInstalledVersion(""));
   }, []);
 
   const locked = Boolean(health?.auth_required) && !unlocked;
@@ -54,7 +60,13 @@ export function Shell() {
         </nav>
         <div className="border-t border-white/10 px-5 py-4 text-xs text-white/50">
           Internal operations tool
-          <div className="mt-1">{health ? `API ${health.version}` : "Connecting…"}</div>
+          <div className="mt-1">
+            {installedVersion
+              ? `Version ${installedVersion}`
+              : health
+                ? `Version ${health.version}`
+                : "Connecting…"}
+          </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1">
