@@ -44,7 +44,7 @@ async def lifespan(_app: FastAPI):
     shutdown_workers()
 
 
-app = FastAPI(title="Invoice Data Extractor", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Invoice Data Extractor", version="1.0.5", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,
@@ -81,7 +81,7 @@ def _mount_frontend(application: FastAPI) -> None:
 
     @application.get("/", include_in_schema=False)
     def desktop_index():
-        return FileResponse(folder / "index.html")
+        return FileResponse(folder / "index.html", headers={"Cache-Control": "no-cache"})
 
     @application.get("/{full_path:path}", include_in_schema=False)
     def desktop_asset(full_path: str):
@@ -93,7 +93,7 @@ def _mount_frontend(application: FastAPI) -> None:
             raise HTTPException(status_code=404, detail="Not found.")
         if candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(folder / "index.html")
+        return FileResponse(folder / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 _mount_frontend(app)

@@ -1,6 +1,6 @@
 {
   "name": "invoice-data-extractor",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "Invoice Data Extractor for the operations desk",
   "author": "DevelopRB",

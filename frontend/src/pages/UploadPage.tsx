@@ -241,7 +241,7 @@ export function UploadPage() {
                   setError(reason.message),
                 )
               }
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-4 py-2.5 font-semibold disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-pine px-4 py-2.5 font-semibold text-white disabled:opacity-50"
             >
               <Download size={16} />
               Download Excel
@@ -252,7 +252,7 @@ export function UploadPage() {
 
       {batch && (
         <div className="mt-6 rounded-2xl border border-line bg-card p-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold">Batch {batch.id}</h2>
               <p className="text-sm text-stone-500">
@@ -260,7 +260,24 @@ export function UploadPage() {
                 {batch.file_count ? ` · ${batch.file_count} file${batch.file_count === 1 ? "" : "s"}` : ""}
               </p>
             </div>
-            <StatusBadge status={batch.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              {batch.status !== "processing" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    download(`/api/export/excel?batch_id=${batch.id}`, "invoice-extract.xlsx").catch((reason: Error) =>
+                      setError(reason.message),
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-pine px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  <Download size={15} />
+                  Download Excel
+                </button>
+              )}
+              <StatusBadge status={batch.status} />
+            </div>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200">
             <div
