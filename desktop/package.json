@@ -50,7 +50,8 @@
       {
         "provider": "github",
         "owner": "DevelopRB",
-        "repo": "Invoice-Extraction-app"
+        "repo": "Invoice-Extraction-app",
+        "releaseType": "release"
       }
     ]
   }
