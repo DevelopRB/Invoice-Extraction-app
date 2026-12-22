@@ -89,10 +89,11 @@ def test_sample_upload_process_edit_and_export(client, tmp_path):
     assert headers[0] == "OrderID"
     assert len(headers) == 41
     assert "PurchasePrice" not in headers
-    assert sheet.max_row == 2
+    assert sheet.cell(2, 1).value == "4276859948"
+    assert sheet.cell(3, 1).value is None
     assert sheet.cell(2, headers.index("BuyerCity") + 1).value == "Hornchurch"
-    assert sheet.cell(2, headers.index("ItemPrice") + 1).value == 64.39
-    assert sheet.cell(2, headers.index("ISBNNo") + 1).number_format == "@"
+    assert sheet.cell(2, headers.index("ItemPrice") + 1).value == "64.39"
+    assert sheet.cell(2, headers.index("ISBNNo") + 1).value == "9780143027980"
 
     stats = client.get("/api/stats").json()
     assert stats["needs_review"] == 1

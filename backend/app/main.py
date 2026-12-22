@@ -44,7 +44,7 @@ async def lifespan(_app: FastAPI):
     shutdown_workers()
 
 
-app = FastAPI(title="Invoice Data Extractor", version="1.0.5", lifespan=lifespan)
+app = FastAPI(title="Invoice Data Extractor", version="1.0.6", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,

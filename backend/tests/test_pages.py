@@ -91,11 +91,11 @@ def test_each_page_is_its_own_invoice(client, tmp_path):
         "Title", "ShippingPrice", "CustomerRemarks", "Field1", "Field2", "Field3", "Field4", "VatType",
         "VatNo", "ShipDate", "DeliveryDate",
     ]
-    assert sheet.max_row == 4
     currency = headers.index("Currency") + 1
     price = headers.index("ItemPrice") + 1
     assert [sheet.cell(row, currency).value for row in (2, 3, 4)] == ["GBP", "USD", "EUR"]
-    assert [sheet.cell(row, price).value for row in (2, 3, 4)] == [10, 100, 80]
+    assert [sheet.cell(row, price).value for row in (2, 3, 4)] == ["10.00", "100.00", "80.00"]
+    assert sheet.cell(5, 1).value is None
 
     preview = client.get(f"/api/invoices/{invoice_id}/file?page=2")
     assert preview.status_code == 200
@@ -149,9 +149,9 @@ def test_duplicate_order_on_another_page_is_not_exported_twice(client, tmp_path)
     assert pages[1]["extraction_status"] == "completed_with_warnings"
     exported = client.get("/api/export/excel")
     sheet = load_workbook(BytesIO(exported.content)).active
-    assert sheet.max_row == 3
     assert sheet["A2"].value == "100200321"
     assert sheet["A3"].value == "100200321"
+    assert sheet["A4"].value is None
 
 
 def test_one_page_failing_does_not_stop_the_others(client, tmp_path, monkeypatch):

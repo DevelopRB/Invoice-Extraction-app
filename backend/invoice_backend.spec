@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 datas = [
     ("app/extraction/rules.json", "app/extraction"),
+    ("templates/SAMPLE.xlsx", "templates"),
     ("../samples", "samples"),
     ("../frontend/dist", "frontend"),
 ]
